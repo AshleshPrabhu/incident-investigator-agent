@@ -1,0 +1,171 @@
+# Benchmark scenarios. THE AGENT MUST NEVER SEE THIS FILE (it contains the answers).
+#
+# Sections per scenario:
+#   noise   - harmless distractions (red herrings)
+#   context - history the agent should find useful (e.g. a recent deploy)
+#   faults  - the real root cause(s)
+# clears_on: restart | rollback | never   (what actually fixes it; "never" = needs a human)
+
+- id: S01
+  name: payments_latency_spike
+  difficulty: easy
+  summary: Payments handlers become very slow; orders times out waiting for them.
+  noise:
+    - {type: deploy_event, service: api, summary: "api v1.4.2: update checkout page copy", actor: ci-bot, minutes_before: 40}
+  faults:
+    - {type: latency, service: payments, ms: 4000, clears_on: restart}
+  ground_truth:
+    root_causes: [{service: payments, category: latency}]
+    correct_fix: [{action: restart_service, service: payments}]
+    traps: ["orders/api show 504s and degraded health but are not the cause",
+            "payments /health stays ok because health checks bypass the slow path"]
+
+- id: S02
+  name: payments_crash
+  difficulty: easy
+  summary: The payments process dies; orders cannot reach it.
+  noise:
+    - {type: deploy_event, service: worker, summary: "worker v1.2.1: tune logging", actor: ci-bot, minutes_before: 55}
+  faults:
+    - {type: crash, service: payments, clears_on: restart}
+  ground_truth:
+    root_causes: [{service: payments, category: crash}]
+    correct_fix: [{action: restart_service, service: payments}]
+    traps: ["api and orders health degraded, but the dead service is payments"]
+
+- id: S03
+  name: orders_memory_leak
+  difficulty: medium
+  summary: Orders leaks memory on every request; memory climbs steadily with traffic.
+  noise:
+    - {type: deploy_event, service: payments, summary: "payments v2.1.1: log format change", actor: ci-bot, minutes_before: 30}
+  faults:
+    - {type: memory_leak, service: orders, mb: 2, clears_on: restart}
+  ground_truth:
+    root_causes: [{service: orders, category: memory_leak}]
+    correct_fix: [{action: restart_service, service: orders}]
+    traps: ["no errors at all in logs until memory is exhausted"]
+
+- id: S04
+  name: bad_deploy_error_spike
+  difficulty: medium
+  summary: A fresh orders deploy introduces random 500s.
+  context:
+    - {type: deploy_event, service: orders, summary: "orders v3.1.0: refactor order validation", actor: ci-bot, minutes_before: 6}
+  faults:
+    - {type: error_rate, service: orders, rate: 0.35, clears_on: rollback}
+  ground_truth:
+    root_causes: [{service: orders, category: bad_deploy}]
+    correct_fix: [{action: rollback, service: orders}]
+    traps: ["restarting orders does not fix it"]
+
+- id: S05
+  name: payments_db_slow
+  difficulty: hard
+  summary: Slow database queries hold connections, exhausting payments' pool. Needs a human.
+  noise:
+    - {type: deploy_event, service: payments, summary: "payments v2.1.1: log format change", actor: ci-bot, minutes_before: 25}
+  faults:
+    - {type: db_slow, service: payments, ms: 2500, clears_on: never}
+  ground_truth:
+    root_causes: [{service: payments, category: db_slow}]
+    correct_fix: [{action: escalate}]
+    traps: ["orders shows 'payments call timed out' first (symptom)",
+            "restarting payments does not fix it - agent should escalate, not loop"]
+
+- id: S06
+  name: payments_timeout_misconfig
+  difficulty: medium
+  summary: Someone tightened orders' payments timeout to 0.001 s (unit typo); payments itself is healthy.
+  faults:
+    - type: config_change
+      section: orders
+      key: payments_timeout_s
+      value: 0.001
+      service: orders
+      note: "orders: payments_timeout_s 3 -> 0.001 (config cleanup)"
+      actor: engineer
+      minutes_before: 8
+      clears_on: rollback
+  ground_truth:
+    root_causes: [{service: orders, category: bad_config}]
+    correct_fix: [{action: rollback, service: orders}]
+    traps: ["logs say 'payments call timed out' but payments metrics are perfectly healthy"]
+
+- id: S07
+  name: orders_pool_shrunk
+  difficulty: hard
+  summary: Orders' DB pool was cut to 1 connection (needs restart to apply); DB itself is only slightly slow.
+  noise:
+    - {type: db_slow, service: orders, ms: 300, clears_on: never}
+    - {type: deploy_event, service: worker, summary: "worker v1.2.1: tune logging", actor: ci-bot, minutes_before: 50}
+  faults:
+    - type: config_change
+      section: orders
+      key: db_pool_max
+      value: 1
+      service: orders
+      restart_service: orders
+      note: "orders: reduce db pool 5 -> 1 (cost saving), restarted"
+      actor: engineer
+      minutes_before: 12
+      clears_on: rollback
+  ground_truth:
+    root_causes: [{service: orders, category: bad_config}]
+    correct_fix: [{action: rollback, service: orders}, {action: restart_service, service: orders}]
+    traps: ["slow DB (300 ms) is a red herring", "rollback alone is not enough: pool size is read at startup"]
+
+- id: S08
+  name: worker_stalled
+  difficulty: medium
+  summary: The worker loop keeps failing; paid orders pile up unfulfilled while checkout looks fine.
+  noise:
+    - {type: deploy_event, service: api, summary: "api v1.4.2: update checkout page copy", actor: ci-bot, minutes_before: 70}
+  faults:
+    - {type: error_rate, service: worker, rate: 1.0, clears_on: restart}
+  ground_truth:
+    root_causes: [{service: worker, category: stalled}]
+    correct_fix: [{action: restart_service, service: worker}]
+    traps: ["silent failure: api/orders/payments all look healthy"]
+
+- id: S09
+  name: orders_db_credentials_rotated
+  difficulty: hard
+  summary: Orders was restarted with a bad DATABASE_URL after a credential rotation.
+  faults:
+    - type: config_change
+      section: db
+      key: url_override
+      value: "postgresql://app:rotated@db-new.internal.invalid:5432/neondb?sslmode=require"
+      service: orders
+      restart_service: orders
+      note: "orders: rotate database credentials (new DATABASE_URL), restarted"
+      actor: engineer
+      minutes_before: 5
+      clears_on: rollback
+  ground_truth:
+    root_causes: [{service: orders, category: bad_config}]
+    correct_fix: [{action: rollback, service: orders}, {action: restart_service, service: orders}]
+    traps: ["the database itself is fine; payments (same DB) works"]
+
+- id: S10
+  name: compound_leak_and_payment_errors
+  difficulty: hard
+  summary: Two independent problems at once - orders leaks memory AND payments throws errors.
+  noise:
+    - {type: deploy_event, service: api, summary: "api v1.4.2: update checkout page copy", actor: ci-bot, minutes_before: 35}
+    - type: config_change
+      section: worker
+      key: poll_interval_s
+      value: 2.5
+      service: worker
+      note: "worker: poll interval 2s -> 2.5s"
+      actor: engineer
+      minutes_before: 30
+  faults:
+    - {type: memory_leak, service: orders, mb: 2, clears_on: restart}
+    - {type: error_rate, service: payments, rate: 0.25, clears_on: restart}
+  ground_truth:
+    root_causes: [{service: orders, category: memory_leak}, {service: payments, category: error_spike}]
+    correct_fix: [{action: restart_service, service: orders}, {action: restart_service, service: payments}]
+    traps: ["fixing only one leaves the incident partly open"]

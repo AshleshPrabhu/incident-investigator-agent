@@ -18,5 +18,5 @@ def probe_health(base_url: str) -> str:
         return r.json().get("status", "unknown")
     except httpx.TransportError:
         return "unreachable"
-    except Exception:
+    except Exception: 
         return "unknown"

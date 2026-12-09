@@ -68,7 +68,7 @@ def create_app(
             response = await call_next(request)
             status = response.status_code
             error = getattr(request.state, "error_detail", None)
-        except Exception as exc:  # noqa: BLE001 - unhandled error in a handler
+        except Exception as exc:
             status = 500
             error = f"{type(exc).__name__}: {exc}"
             response = JSONResponse({"detail": "internal server error"}, status_code=500)
@@ -78,8 +78,7 @@ def create_app(
         if not quiet:
             metrics.record(latency_ms, status)
             level = "error" if status >= 500 else "warning" if status >= 400 else "info"
-            fields = {"method": request.method, "path": path, "status": status,
-                      "latency_ms": round(latency_ms, 1)}
+            fields = {"method": request.method, "path": path, "status": status, "latency_ms": round(latency_ms, 1)}
             if error:
                 fields["error"] = error
             log_event(log, level, "request completed", **fields)
@@ -93,12 +92,11 @@ def create_app(
             status, checks = health_fn()
         else:
             status, checks = "ok", {}
-        body = {"service": service, "status": status,
-                "uptime_s": round(time.time() - metrics.started, 1), "checks": checks}
+        body = {"service": service, "status": status, "uptime_s": round(time.time() - metrics.started, 1), "checks": checks}
         return JSONResponse(body, status_code=503 if status == "unhealthy" else 200)
 
     @app.get("/metrics")
-    def metrics_endpoint():
-        return metrics.snapshot(extra=extra_metrics_fn() if extra_metrics_fn else None)
+    def metrics_endpoint(window: int = 60):
+        return metrics.snapshot(window_s=max(5, min(window, 600)), extra=extra_metrics_fn() if extra_metrics_fn else None)
 
     return app

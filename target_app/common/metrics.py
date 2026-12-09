@@ -21,10 +21,10 @@ class Metrics:
         self.total = 0
         self.total_5xx = 0
         self.inflight = 0
-        self._events: deque[tuple[float, float, int]] = deque(maxlen=5000)  
+        self._events: deque[tuple[float, float, int]] = deque(maxlen=5000)
         self._lock = threading.Lock()
         self._proc = psutil.Process()
-        self._proc.cpu_percent(None) 
+        self._proc.cpu_percent(None)
 
     def record(self, latency_ms: float, status: int) -> None:
         with self._lock:
@@ -41,6 +41,10 @@ class Metrics:
         n = len(recent)
         errs = sum(1 for e in recent if e[2] >= 500)
         mem = self._proc.memory_info().rss / (1024 * 1024)
+        try:
+            uss = self._proc.memory_full_info().uss / (1024 * 1024)
+        except Exception:
+            uss = mem
         snap = {
             "service": self.service,
             "uptime_s": round(time.time() - self.started, 1),
@@ -60,6 +64,7 @@ class Metrics:
             "totals": {"requests": self.total, "errors_5xx": self.total_5xx},
             "process": {
                 "pid": self._proc.pid,
+                "memory_mb": round(uss, 1),
                 "memory_rss_mb": round(mem, 1),
                 "cpu_percent": self._proc.cpu_percent(None),
                 "threads": self._proc.num_threads(),

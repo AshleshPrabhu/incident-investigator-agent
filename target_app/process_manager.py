@@ -31,7 +31,7 @@ def pid_of(name: str) -> int | None:
     if pid and psutil.pid_exists(pid):
         try:
             cmd = " ".join(psutil.Process(pid).cmdline())
-            if f"target_app.services.{name}" in cmd: 
+            if f"target_app.services.{name}" in cmd:
                 return pid
         except psutil.Error:
             pass
@@ -47,7 +47,7 @@ def port_open(port: int) -> bool:
 def start(name: str, actor: str = "system", wait: bool = True) -> int:
     if (pid := pid_of(name)) is not None:
         return pid
-    out = open(LOG_DIR / f"{name}.stdout.log", "ab") 
+    out = open(LOG_DIR / f"{name}.stdout.log", "ab")
     kwargs: dict = {}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
@@ -58,7 +58,8 @@ def start(name: str, actor: str = "system", wait: bool = True) -> int:
     pids = _load()
     pids[name] = p.pid
     _save(pids)
-    append_event("service_started", name, f"{name} started (pid {p.pid})", actor=actor)
+    if actor != "harness":
+        append_event("service_started", name, f"{name} started (pid {p.pid})", actor=actor)
     if wait:
         deadline = time.time() + 20
         while time.time() < deadline and not port_open(SERVICES[name]):
@@ -88,7 +89,8 @@ def stop(name: str, actor: str = "system") -> bool:
     pids = _load()
     pids.pop(name, None)
     _save(pids)
-    append_event("service_stopped", name, f"{name} stopped (pid {pid})", actor=actor)
+    if actor != "harness":
+        append_event("service_stopped", name, f"{name} stopped (pid {pid})", actor=actor)
     return True
 
 
@@ -101,6 +103,5 @@ def status() -> dict:
     out = {}
     for name, port in SERVICES.items():
         pid = pid_of(name)
-        out[name] = {"running": pid is not None, "pid": pid, "port": port,
-                     "port_open": port_open(port)}
+        out[name] = {"running": pid is not None, "pid": pid, "port": port, "port_open": port_open(port)}
     return out

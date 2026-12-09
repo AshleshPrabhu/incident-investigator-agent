@@ -4,7 +4,7 @@ import sys
 from target_app import process_manager as pm
 from target_app.common.config import SERVICES
 
-ORDER = ["payments", "orders", "worker", "api"]  
+ORDER = ["payments", "orders", "worker", "api"]
 
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"

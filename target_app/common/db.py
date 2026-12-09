@@ -1,3 +1,4 @@
+"""Postgres (Neon) access through a small connection pool."""
 from __future__ import annotations
 
 import os
@@ -29,7 +30,7 @@ def init_pool(service: str) -> None:
         timeout=float(cfg["db_pool_timeout_s"]),
         max_idle=240,
         open=False,
-        check=ConnectionPool.check_connection, 
+        check=ConnectionPool.check_connection,
         kwargs={
             "row_factory": dict_row,
             "prepare_threshold": None,
@@ -37,7 +38,7 @@ def init_pool(service: str) -> None:
         },
         name=f"{service}-pool",
     )
-    _pool.open(wait=False) 
+    _pool.open(wait=False)  
 
 
 def close_pool() -> None:
@@ -67,7 +68,7 @@ def db_conn(service: str):
         with _pool.connection() as conn:
             slow = get_faults(service).get("db_slow_ms", 0)
             if slow:
-                conn.execute("SELECT pg_sleep(%s)", (slow / 1000,))
+                conn.execute("SELECT pg_sleep(%s)", (slow / 1000,)) 
             yield conn
     except PoolTimeout as exc:
         s = pool_stats()
@@ -86,5 +87,5 @@ def check_db() -> str:
         with _pool.connection(timeout=1.0) as conn:
             conn.execute("SELECT 1")
         return "ok"
-    except Exception as exc:
+    except Exception as exc: 
         return f"error: {type(exc).__name__}"

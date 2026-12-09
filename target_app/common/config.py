@@ -1,8 +1,10 @@
 from __future__ import annotations
+
 import copy
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -21,7 +23,7 @@ DEFAULT_CONFIG = {
     "orders": {
         "payments_url": "http://127.0.0.1:8002",
         "payments_timeout_s": 3.0,
-        "db_pool_max": 5,
+        "db_pool_max": 5,          
         "db_pool_timeout_s": 3.0,  
     },
     "payments": {"db_pool_max": 5, "db_pool_timeout_s": 3.0, "decline_rate": 0.02},
@@ -31,7 +33,7 @@ DEFAULT_CONFIG = {
         "db_pool_max": 2,
         "db_pool_timeout_s": 3.0,
     },
-    "db": {"url_override": None}, 
+    "db": {"url_override": None},  
 }
 
 DEFAULT_FAULTS = {
@@ -55,6 +57,12 @@ class HotJSON:
     def write(self, data: dict) -> None:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        for attempt in range(10):
+            try:
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:
+                time.sleep(0.05)
         os.replace(tmp, self.path)
 
     def get(self) -> dict:
@@ -69,7 +77,7 @@ class HotJSON:
                     self._data = json.loads(self.path.read_text(encoding="utf-8"))
                     self._mtime = mtime
                 except (json.JSONDecodeError, OSError):
-                    pass  
+                    pass 
         return self._data
 
 
@@ -83,3 +91,20 @@ def get_section(name: str) -> dict:
 
 def get_faults(service: str) -> dict:
     return {**DEFAULT_FAULTS.get(service, {}), **_faults.get().get(service, {})}
+
+
+def update_faults(service: str, **kv) -> None:
+    data = copy.deepcopy(_faults.get())
+    data.setdefault(service, {}).update(kv)
+    _faults.write(data)
+
+
+def update_config(section: str, **kv) -> None:
+    data = copy.deepcopy(_config.get())
+    data.setdefault(section, {}).update(kv)
+    _config.write(data)
+
+
+def reset_runtime_files() -> None:
+    _faults.write(copy.deepcopy(DEFAULT_FAULTS))
+    _config.write(copy.deepcopy(DEFAULT_CONFIG))

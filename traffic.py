@@ -18,10 +18,8 @@ async def one(client: httpx.AsyncClient, base: str, stats: Counter, lat: list, i
         if ids and random.random() < 0.2:
             r = await client.get(f"{base}/orders/{random.choice(ids)}")
         else:
-            items = [{"sku": s, "qty": random.randint(1, 3), "price_cents": p}
-                     for s, p in random.sample(SKUS, random.randint(1, 3))]
-            r = await client.post(f"{base}/checkout",
-                                  json={"user_id": f"user_{random.randint(1, 200)}", "items": items})
+            items = [{"sku": s, "qty": random.randint(1, 3), "price_cents": p} for s, p in random.sample(SKUS, random.randint(1, 3))]
+            r = await client.post(f"{base}/checkout", json={"user_id": f"user_{random.randint(1, 200)}", "items": items})
             if r.status_code == 200:
                 ids.append(r.json()["order_id"])
                 del ids[:-200]

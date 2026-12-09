@@ -3,17 +3,17 @@ from __future__ import annotations
 import argparse
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .config import RUNTIME_DIR
 
 LOG_PATH = RUNTIME_DIR / "deploy_log.jsonl"
 
 
-def append_event(event_type: str, service: str, summary: str, details: dict | None = None,
-                 actor: str = "system") -> dict:
+def append_event(event_type: str, service: str, summary: str, details: dict | None = None, actor: str = "system", minutes_ago: float = 0) -> dict:
+    when = datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)
     rec = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": when.isoformat(timespec="seconds"),
         "id": uuid.uuid4().hex[:8],
         "type": event_type,
         "service": service,
@@ -29,8 +29,13 @@ def append_event(event_type: str, service: str, summary: str, details: dict | No
 def read_events(limit: int = 50) -> list[dict]:
     if not LOG_PATH.exists():
         return []
-    lines = LOG_PATH.read_text(encoding="utf-8").splitlines()[-limit:]
-    return [json.loads(line) for line in lines if line.strip()]
+    events = [json.loads(l) for l in LOG_PATH.read_text(encoding="utf-8").splitlines() if l.strip()]
+    events.sort(key=lambda e: e["ts"])
+    return events[-limit:]
+
+
+def clear_events() -> None:
+    LOG_PATH.write_text("", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import sys
 
 import psycopg
 
-from .common.config import ROOT  
+from .common.config import ROOT 
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orders (
