@@ -1,2 +1,6 @@
-*.env
-.venv
+.env
+.venv/
+__pycache__/
+logs/
+runtime/
+*.pyc
