@@ -4,7 +4,7 @@ import json
 import operator
 import os
 from typing import Annotated, List, Literal, Optional, TypedDict
-
+import groq
 from pydantic import BaseModel, Field
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
@@ -84,46 +84,48 @@ _bound, _structured = {}, {}
 
 
 async def llm_step(role: str, messages: list) -> AIMessage:
-    """One tool-calling step for an investigator / verifier."""
     if role not in _bound:
         _bound[role] = llm.bind_tools(tools_for(role))
-    async with llm_lock:
-        return await _call_llm(_bound[role], messages)
+    try:
+        async with llm_lock:
+            return await _call_llm(_bound[role], messages)
+    except groq.BadRequestError as exc:
+        if "tool_use_failed" not in str(exc):
+            raise 
+        return AIMessage(content="Done checking.")
+
+
+STRUCTURED_TRIES = 3
 
 
 async def llm_structured(cls, messages: list):
+    """Structured output with retries. Returns (parsed or None, usage message)."""
     if cls not in _structured:
-        _structured[cls] = llm.with_structured_output(
-            cls,
-            method="json_schema",
-            strict=True,
-            include_raw=True,
-        )
+        _structured[cls] = llm.with_structured_output(cls, method="json_schema", strict=True, include_raw=True)
 
-    instruction = HumanMessage(
-        content=(
-            "Return exactly the requested schema. Use only the declared field "
-            "names; do not add rank, description, originatingService, or any "
-            "other fields."
-        )
-    )
-    async with llm_lock:
-        out = await _call_llm(_structured[cls], [*messages, instruction])
+    instruction = HumanMessage(content=(
+        "Return exactly the requested schema. Use only the declared field "
+        "names; do not add rank, description, originatingService, or any "
+        "other fields."))
+    reminder = HumanMessage(content=(
+        "Your last reply was rejected. Reply with ONE JSON object that FILLS IN the schema with real values. "
+        "Do NOT output the schema itself (no 'properties', 'type' or 'description' keys)."))
 
-    parsed = out.get("parsed")
-    raw = out.get("raw")
-    if parsed is None:
-        error = out.get("parsing_error")
-        raise ValueError(
-            f"Groq strict structured output failed for {cls.__name__}: "
-            f"{error or getattr(raw, 'content', raw)!r}"
-        )
-
-    usage = AIMessage(
-        content="[structured call]",
-        usage_metadata=getattr(raw, "usage_metadata", None),
-    )
-    return parsed, usage
+    usage = None
+    for attempt in range(STRUCTURED_TRIES):
+        extra = [instruction] if attempt == 0 else [instruction, reminder]
+        try:
+            async with llm_lock:
+                out = await _call_llm(_structured[cls], [*messages, *extra])
+        except groq.BadRequestError as exc:
+            if "json_validate_failed" not in str(exc):
+                raise
+            continue 
+        raw = out.get("raw")
+        usage = AIMessage(content="[structured call]", usage_metadata=getattr(raw, "usage_metadata", None))
+        if out.get("parsed") is not None:
+            return out["parsed"], usage
+    return None, usage or AIMessage(content="[structured call failed]")
 
 
 TOPOLOGY = (

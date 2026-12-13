@@ -40,7 +40,6 @@ def classify_failure(exc: Exception) -> str:
 
 
 def install_dry_run_agent(mode: str, scenario: dict, simulate_daily_limit: bool = False):
-    """Install the existing scripted baseline dry-run agent."""
     import agent.baseline_backend as b
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
     from langchain_core.messages import AIMessage
@@ -96,6 +95,20 @@ def load_rows(out: Path) -> dict:
     }
 
 
+def reset_llm_stats(backend, baseline_backend):
+    reset = getattr(backend, "reset_llm_stats", None)
+    if callable(reset):
+        reset()
+        return
+    reset = getattr(baseline_backend, "reset_llm_stats", None)
+    if callable(reset):
+        reset()
+
+
+def llm_stats_for(backend, baseline_backend):
+    return getattr(backend, "llm_stats", getattr(baseline_backend, "llm_stats", None))
+
+
 def write_report(out: Path, rows: list[dict], meta: dict) -> dict:
     summary = scoring.summarize(rows)
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -142,6 +155,7 @@ async def _run_multi_graph(payload: dict, thread_id: str):
     """Run the multi graph directly so benchmark scoring receives its final state."""
     import agent.multi_backend as multi
     from agent.run_baseline import format_alert
+    from langgraph.types import Command
 
     inputs = {
         "alerts": payload.get("alerts", []),
@@ -155,8 +169,15 @@ async def _run_multi_graph(payload: dict, thread_id: str):
         "recovered": None,
     }
     config = {"configurable": {"thread_id": thread_id}}
-    async for _ in multi.chatbot.astream(inputs, config=config, stream_mode="updates"):
-        pass
+    next_input = inputs
+    while True:
+        interrupted = False
+        async for update in multi.chatbot.astream(next_input, config=config, stream_mode="updates"):
+            if "__interrupt__" in update:
+                interrupted = True
+        if not interrupted:
+            break
+        next_input = Command(resume="yes")
     return _multi_state(thread_id)
 
 
@@ -257,7 +278,7 @@ def main():
 
                 thread_id = f"{args.label}-{scenario['id']}-{int(time.time())}"
                 reason, fatal = None, False
-                backend.reset_llm_stats()
+                reset_llm_stats(backend, baseline)
                 started = time.time()
                 try:
                     from agent.run_baseline import format_alert
@@ -291,8 +312,8 @@ def main():
                     "seconds": seconds,
                     "score": result,
                     "tokens": trace["tokens_in"] + trace["tokens_out"],
-                    "llm_retries": backend.llm_stats["retries"],
-                    "throttle_wait_s": round(backend.llm_stats["waited_s"]),
+                    "llm_retries": llm_stats_for(backend, baseline)["retries"],
+                    "throttle_wait_s": round(llm_stats_for(backend, baseline)["waited_s"]),
                     "truth": ",".join(f"{item['service']}:{item['category']}" for item in scenario["ground_truth"]["root_causes"]),
                     "got": ",".join(f"{item['service']}:{item['category']}" for item in root_causes) or "-",
                     "report": report,
