@@ -1,0 +1,224 @@
+{
+  "scenario": "S06",
+  "name": "payments_timeout_misconfig",
+  "difficulty": "medium",
+  "status": "ok",
+  "reason": null,
+  "seconds": 145,
+  "score": {
+    "success": true,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": true,
+    "service_recall": 1.0,
+    "outcome_ok": true,
+    "recovered": true,
+    "faults_cleared": true,
+    "escalated": false,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "rollback_change:orders"
+    ],
+    "tool_calls": 12,
+    "tokens_in": 32790,
+    "tokens_out": 783
+  },
+  "tokens": 33573,
+  "llm_retries": 8,
+  "throttle_wait_s": 115,
+  "truth": "orders:bad_config",
+  "got": "orders:bad_config",
+  "report": {
+    "root_causes": [
+      {
+        "service": "orders",
+        "category": "bad_config",
+        "evidence": "orders service had payments_timeout_s set to 0.001s, causing timeouts and 504 errors that cascaded to API."
+      }
+    ],
+    "summary": "A misconfigured timeout setting in the orders service caused payments calls to fail, leading to 5xx errors in both orders and api services. Rolling back the config resolved the issue.",
+    "actions_taken": [
+      "Rolled back the recent config change for orders, restoring payments_timeout_s to 3s."
+    ],
+    "resolved": true,
+    "escalate_to_human": false,
+    "escalation_reason": null
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_a70e4e (incident_opened) at 2026-12-12T21:54:49+00:00\n- [critical] api: 43% of requests failed with 5xx in the last 20s (60 requests)\n- [critical] orders: 46% of requests failed with 5xx in the last 20s (61 requests)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":45.3,\"checks\":{\"orders\":\"ok\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":48.9,\"checks\":{\"db\":\"ok\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":51.0,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":48.6,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":0.3}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":68,\"rps\":3.4,\"errors_5xx_in_window\":55,\"error_rate\":0.809,\"latency_ms\":{\"avg\":557.8,\"p50\":562.7,\"p95\":915.6,\"max\":1006.5},\"status_codes\":{\"504\":55,\"200\":13},\"inflight\":3,\"uptime_s\":49.1,\"service\":\"api\",\"window_s\":20,\"memory_mb\":48.0,\"cpu_percent\":0.8,\"threads\":12}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":66,\"rps\":3.3,\"errors_5xx_in_window\":55,\"error_rate\":0.833,\"latency_ms\":{\"avg\":598.2,\"p50\":563.4,\"p95\":969.8,\"max\":1152.6},\"status_codes\":{\"504\":55,\"200\":11},\"inflight\":3,\"uptime_s\":54.3,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":49.1,\"cpu_percent\":7.9,\"threads\":18,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":3,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":54,\"rps\":2.7,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":254.4,\"p50\":217.4,\"p95\":409.5,\"max\":519.4},\"status_codes\":{\"200\":54},\"inflight\":1,\"uptime_s\":58.0,\"service\":\"payments\",\"window_s\":20,\"memory_mb\":44.7,\"cpu_percent\":1.5,\"threads\":16,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":5,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "158 warning+ lines, last 10 min, services=orders\n[ERROR] orders x78 (21:54:35-21:55:02) payments call timed out timeout_s=0.001 e.g. rid=8aa9d5db\n[ERROR] orders x78 (21:54:35-21:55:02) POST /orders -> 504 err=\"payment service timed out\" latency p50=568ms max=1.2s e.g. rid=8aa9d5db\n[WARNI] orders x1 (21:54:27-21:54:27) payment declined e.g. rid=caf43df5\n[WARNI] orders x1 (21:54:27-21:54:27) POST /orders -> 402 err=\"payment declined\" latency p50=867ms max=867ms e.g. rid=caf43df5",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'service': 'payments', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "6 warning+ lines, last 10 min, services=payments\n[WARNI] payments x3 (21:54:27-21:55:08) charge declined e.g. rid=caf43df5\n[WARNI] payments x3 (21:54:27-21:55:08) POST /charge -> 402 err=\"card_declined\" latency p50=239ms max=254ms e.g. rid=caf43df5",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "trace_request({'request_id': '8aa9d5db'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "21:54:35 INFO  orders rid=8aa9d5db order created order_id=ord_9302874179 amount_cents=800\n21:54:35 INFO  payments rid=8aa9d5db charge succeeded order_id=ord_9302874179 amount_cents=800\n21:54:35 INFO  payments rid=8aa9d5db POST /charge 200 215.2ms\n21:54:35 ERROR orders rid=8aa9d5db payments call timed out order_id=ord_9302874179 timeout_s=0.001\n21:54:35 ERROR orders rid=8aa9d5db POST /orders 504 558.4ms err=\"payment service timed out\"\n21:54:35 ERROR api rid=8aa9d5db POST /checkout 504 566.6ms err=\"payment service timed out\"",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_config({'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"orders\":{\"payments_url\":\"http://127.0.0.1:8002\",\"payments_timeout_s\":0.001,\"db_pool_max\":5,\"db_pool_timeout_s\":3.0}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=21:56:16Z\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n 10m ago config_change  orders    by engineer: orders: payments_timeout_s 3 -> 0.001 (config cleanup) [orders.payments_timeout_s: 3.0 -> 0.001]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "rollback_change({'reason': 'payments timeout misconfiguration causing 504 errors', 'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"rollback\",\"service\":\"orders\",\"rolled_back\":1,\"restart_required\":[],\"note\":\"settings restored\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":69,\"rps\":3.45,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":678.4,\"p50\":727.0,\"p95\":847.6,\"max\":1051.5},\"status_codes\":{\"200\":68,\"402\":1},\"inflight\":1,\"uptime_s\":177.7,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":44.9,\"cpu_percent\":0.0,\"threads\":12,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":5,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":62,\"rps\":3.1,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":651.8,\"p50\":725.7,\"p95\":838.2,\"max\":1060.1},\"status_codes\":{\"200\":62},\"inflight\":1,\"uptime_s\":183.7,\"service\":\"api\",\"window_s\":20,\"memory_mb\":43.2,\"cpu_percent\":2.6,\"threads\":6}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Root cause: a recent config change to the **orders** service set `payments_timeout_s` to an absurdly low 0.001\u202fs, causing every call to the payments service to time\u2011out and produce 504 errors that cascaded to the API.\n\nEvidence:\n- Metrics showed ~80\u202f% 5xx errors on API and orders.\n- Summarized logs showed repeated \u201cpayments call timed out\u201d errors in orders.\n- Trace of a failing request confirmed the timeout at orders \u2192 payments.\n- `read_config` displayed the mis\u2011configured `payments_timeout_s = 0.001`.\n- Deploy log showed this change was made 10\u202fminutes ago.\n\nAction taken:\n- Rolled back the recent config change for orders (restoring the original timeout of 3\u202fs).\n\nResult:\n- After rollback, bo",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "list_services({})",
+    "get_metrics({'service': 'api', 'window_s': 20})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "summarize_logs({'service': 'orders', 'since_minutes': 10})",
+    "summarize_logs({'service': 'payments', 'since_minutes': 10})",
+    "trace_request({'request_id': '8aa9d5db'})",
+    "read_config({'service': 'orders'})",
+    "read_deploy_log({'service': 'orders'})",
+    "rollback_change({'reason': 'payments timeout misconfiguration causing 504 errors', 'service': 'orders'})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'api', 'window_s': 20})"
+  ]
+}

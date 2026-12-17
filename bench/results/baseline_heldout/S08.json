@@ -1,0 +1,187 @@
+{
+  "scenario": "S08",
+  "name": "worker_stalled",
+  "difficulty": "medium",
+  "status": "ok",
+  "reason": null,
+  "seconds": 62,
+  "score": {
+    "success": true,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": false,
+    "service_recall": 1.0,
+    "outcome_ok": true,
+    "recovered": true,
+    "faults_cleared": true,
+    "escalated": false,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "restart_service:worker"
+    ],
+    "tool_calls": 9,
+    "tokens_in": 21932,
+    "tokens_out": 632
+  },
+  "tokens": 22564,
+  "llm_retries": 4,
+  "throttle_wait_s": 38,
+  "truth": "worker:stalled",
+  "got": "worker:crash",
+  "report": {
+    "root_causes": [
+      {
+        "service": "worker",
+        "category": "crash",
+        "evidence": "Worker loop failed repeatedly and had not completed a successful iteration for 27.4 seconds, health check reported degraded status."
+      }
+    ],
+    "summary": "The worker service stopped processing paid orders, with its loop failing and health check degraded. Restarting the worker resolved the issue.",
+    "actions_taken": [
+      "Checked service list, metrics, and logs",
+      "Identified the failing worker loop",
+      "Restarted the worker service"
+    ],
+    "resolved": true,
+    "escalate_to_human": false,
+    "escalation_reason": null
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_9bf1fd (incident_opened) at 2026-12-12T22:01:45+00:00\n- [warning] worker: 0 paid orders waiting; 27.4s since last successful loop\n- [warning] worker: health check reports degraded",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":64.9,\"checks\":{\"orders\":\"ok\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":68.6,\"checks\":{\"db\":\"ok\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":71.3,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":68.2,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":41.4}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'worker', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":0,\"rps\":0.0,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":0.0,\"p50\":0.0,\"p95\":0.0,\"max\":0.0},\"status_codes\":{},\"inflight\":1,\"uptime_s\":70.1,\"service\":\"worker\",\"window_s\":20,\"memory_mb\":43.1,\"cpu_percent\":1.9,\"threads\":10,\"db_pool\":{\"pool_size\":2,\"pool_max\":2,\"pool_available\":2,\"requests_waiting\":0,\"connections_errors\":null},\"worker\":{\"processed_total\":45,\"loop_errors\":21,\"queue_depth\":0,\"seconds_since_last_success\":43.3}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summary_logs({'service': 'worker', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "22 warning+ lines, last 10 min, services=worker\n[ERROR] worker x9 (22:01:12-22:01:49) worker loop failed error=RuntimeError: upstream returned an invalid response e.g. rid=-\n[ERROR] worker x7 (22:01:10-22:01:53) worker loop failed error=RuntimeError: unexpected internal error e.g. rid=-\n[ERROR] worker x6 (22:01:16-22:01:41) worker loop failed error=RuntimeError: failed to process request e.g. rid=-",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summary_logs({'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "2 warning+ lines, last 10 min, services=orders\n[WARNI] orders x1 (22:00:46-22:00:46) payment declined e.g. rid=003a7954\n[WARNI] orders x1 (22:00:46-22:00:46) POST /orders -> 402 err=\"payment declined\" latency p50=1.5s max=1.5s e.g. rid=003a7954",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "search_logs({'query': 'error', 'service': 'payments', 'since_minutes': 15})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "1 matches (showing latest 1):\n22:00:46 WARNI payments rid=003a7954 POST /charge 402 429.2ms err=\"card_declined\"",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":35,\"rps\":1.75,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":246.4,\"p50\":220.7,\"p95\":355.4,\"max\":455.5},\"status_codes\":{\"200\":35},\"inflight\":1,\"uptime_s\":81.5,\"service\":\"payments\",\"window_s\":20,\"memory_mb\":43.1,\"cpu_percent\":0.8,\"threads\":11,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":5,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'service': 'worker'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=22:02:08Z\n  4d ago deploy         worker    by ci-bot: worker v1.2.0: batch size now configurable",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "tail_logs({'lines': 20, 'service': 'worker', 'source': 'process'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "INFO:     Started server process [5272]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://127.0.0.1:8003 (Press CTRL+C to quit)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "restart_service({'reason': 'Worker loop repeatedly failing with RuntimeError due to upstream invalid responses; restart may clear transient state', 'service': 'worker'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"restart_service\",\"service\":\"worker\",\"new_pid\":19980,\"health\":{\"service\":\"worker\",\"status\":\"ok\",\"uptime_s\":0.8,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":0.8}},\"healthy\":true,\"note\":\"service restarted\",\"health_now\":\"{\\\"service\\\":\\\"worker\\\",\\\"status\\\":\\\"ok\\\",\\\"uptime_s\\\":1.3,\\\"checks\\\":{\\\"db\\\":\\\"ok\\\",\\\"seconds_since_last_successful_loop\\\":1.3}}\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Root cause: The worker service\u2019s loop was repeatedly failing with RuntimeError (\u201cupstream returned an invalid response\u201d). The worker\u2019s health was degraded and its loop had not succeeded for over 40\u202fseconds. Restarting the worker cleared the transient failure, and the service now reports healthy status.\n\nActions taken: Checked service list, metrics, and logs; identified the failing worker loop; restarted the worker service.\n\nCurrent status: Worker is healthy (`healthy=true`). No further action required.",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "list_services({})",
+    "get_metrics({'service': 'worker', 'window_s': 20})",
+    "summary_logs({'service': 'worker', 'since_minutes': 10})",
+    "summary_logs({'service': 'orders', 'since_minutes': 10})",
+    "search_logs({'query': 'error', 'service': 'payments', 'since_minutes': 15})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "read_deploy_log({'service': 'worker'})",
+    "tail_logs({'lines': 20, 'service': 'worker', 'source': 'process'})",
+    "restart_service({'reason': 'Worker loop repeatedly failing with RuntimeError due to upstream invalid responses; restart may clear transient state', 'service': 'worker'})"
+  ]
+}

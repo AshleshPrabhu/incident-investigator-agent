@@ -1,0 +1,282 @@
+{
+  "scenario": "S02",
+  "name": "payments_crash",
+  "difficulty": "easy",
+  "status": "ok",
+  "reason": null,
+  "seconds": 110,
+  "score": {
+    "success": true,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": true,
+    "service_recall": 1.0,
+    "outcome_ok": true,
+    "recovered": true,
+    "faults_cleared": true,
+    "escalated": false,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "restart_service:payments"
+    ],
+    "tool_calls": 13,
+    "tokens_in": 18070,
+    "tokens_out": 2238
+  },
+  "tokens": 20308,
+  "llm_retries": 9,
+  "throttle_wait_s": 39,
+  "truth": "payments:crash",
+  "got": "payments:crash",
+  "report": {
+    "root_causes": [
+      {
+        "service": "payments",
+        "category": "crash",
+        "evidence": "Payments service process is not running and health check reports degraded; no recent log entries; metrics show process_running false and ConnectError; downstream API and Orders services return 5xx due to unreachable Payments."
+      }
+    ],
+    "summary": "Likely root cause: payments (crash). Actions: restart_service payments. Status: recovered.",
+    "actions_taken": [
+      "restart_service on payments"
+    ],
+    "resolved": true,
+    "escalate_to_human": false,
+    "escalation_reason": null
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_39c4f5 (incident_opened) at 2026-12-12T23:37:46+00:00\n- [warning] api: health check reports degraded\n- [warning] orders: health check reports degraded\n- [critical] payments: not responding (connection refused or timeout)\n- [critical] api: 65% of requests failed with 5xx in the last 20s (68 requests)\n- [critical] orders: 71% of requests failed with 5xx in the last 20s (63 requests)\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'limit': 10, 'service': 'all'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=23:37:49Z\n  4d ago deploy         worker    by ci-bot: worker v1.2.0: batch size now configurable\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  2d ago deploy         api       by ci-bot: api v1.4.1: add request-id header\n 24h ago deploy         payments  by ci-bot: payments v2.1.0: add idempotency on charge\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n 55m ago deploy         worker    by ci-bot: worker v1.2.1: tune logging",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_config({'service': 'payments'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"payments\":{\"db_pool_max\":5,\"db_pool_timeout_s\":3.0,\"decline_rate\":0.02}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "**Recent activity for the services in the incident path (payments\u202f\u2192\u202forders\u202f\u2192\u202fapi)**  \n\n| When (relative) | Type | Service | Who / What | Details (old \u2192 new) |\n|-----------------|------|---------|------------|----------------------|\n| **24\u202fh ago** | Deploy | **payments** | ci\u2011bot (v2.1.0) | Added idempotency on charge (no config change) |\n| **9\u202fh ago** | Deploy | **orders** | ci\u2011bot (v3.0.2) | Fixed rounding in order totals (no config change) |\n| **3\u202fd ago** | Config change | **orders** | engineer | Raised *payments timeout* from **2\u202fs \u2192 3\u202fs** |\n| **4\u202fd ago** | Deploy | **worker** | ci\u2011bot (v1.2.0) | Made batch size configurable (no config change) |\n| **55\u202fmin ago** | Deploy | **worker** | ci",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_39c4f5 (incident_opened) at 2026-12-12T23:37:46+00:00\n- [warning] api: health check reports degraded\n- [warning] orders: health check reports degraded\n- [critical] payments: not responding (connection refused or timeout)\n- [critical] api: 65% of requests failed with 5xx in the last 20s (68 requests)\n- [critical] orders: 71% of requests failed with 5xx in the last 20s (63 requests)\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'min_level': 'warning', 'service': 'all', 'since_minutes': 15})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "168 warning+ lines, last 15 min, services=all\n[ERROR] api x56 (23:37:27-23:37:49) POST /checkout -> 502 err=\"payment service unreachable\" latency p50=2.5s max=2.9s e.g. rid=78e8f5ee\n[ERROR] orders x56 (23:37:27-23:37:49) payments service unreachable error=ConnectError e.g. rid=78e8f5ee\n[ERROR] orders x56 (23:37:27-23:37:49) POST /orders -> 502 err=\"payment service unreachable\" latency p50=2.5s max=2.9s e.g. rid=78e8f5ee",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "trace_request({'request_id': '78e8f5ee'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "23:37:25 INFO  orders rid=78e8f5ee order created order_id=ord_7812994a36 amount_cents=2950\n23:37:27 ERROR api rid=78e8f5ee POST /checkout 502 2567.2ms err=\"payment service unreachable\"\n23:37:27 ERROR orders rid=78e8f5ee payments service unreachable order_id=ord_7812994a36 error=ConnectError\n23:37:27 ERROR orders rid=78e8f5ee POST /orders 502 2559.4ms err=\"payment service unreachable\"",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "search_logs({'query': 'connection refused', 'service': 'payments', 'since_minutes': 15})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "No matches for 'connection refused'.",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "tail_logs({'lines': 40, 'service': 'payments', 'source': 'process'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "INFO:     Started server process [13408]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://127.0.0.1:8002 (Press CTRL+C to quit)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_39c4f5 (incident_opened) at 2026-12-12T23:37:46+00:00\n- [warning] api: health check reports degraded\n- [warning] orders: health check reports degraded\n- [critical] payments: not responding (connection refused or timeout)\n- [critical] api: 65% of requests failed with 5xx in the last 20s (68 requests)\n- [critical] orders: 71% of requests failed with 5xx in the last 20s (63 requests)\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":52.7,\"checks\":{\"orders\":\"unreachable\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":57.3,\"checks\":{\"db\":\"ok\",\"payments\":\"unreachable\"}},\"payments\":{\"process_running\":false,\"port_open\":false,\"health\":\"not_responding\"},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":58.5,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":1.1}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"service\":\"payments\",\"error\":\"not responding (ConnectError)\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":66,\"rps\":3.3,\"errors_5xx_in_window\":50,\"error_rate\":0.758,\"latency_ms\":{\"avg\":1946.3,\"p50\":2470.8,\"p95\":2541.3,\"max\":2771.4},\"status_codes\":{\"200\":16,\"502\":50},\"inflight\":8,\"uptime_s\":69.8,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":50.7,\"cpu_percent\":2.9,\"threads\":19,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":4,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":72,\"rps\":3.6,\"errors_5xx_in_window\":56,\"error_rate\":0.778,\"latency_ms\":{\"avg\":1996.7,\"p50\":2475.9,\"p95\":2545.8,\"max\":2775.8},\"status_codes\":{\"502\":56,\"200\":16},\"inflight\":5,\"uptime_s\":70.3,\"service\":\"api\",\"window_s\":20,\"memory_mb\":50.0,\"cpu_percent\":1.1,\"threads\":14}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_39c4f5 (incident_opened) at 2026-12-12T23:37:46+00:00\n- [warning] api: health check reports degraded\n- [warning] orders: health check reports degraded\n- [critical] payments: not responding (connection refused or timeout)\n- [critical] api: 65% of requests failed with 5xx in the last 20s (68 requests)\n- [critical] orders: 71% of requests failed with 5xx in the last 20s (63 requests)\n\nRanked hypotheses:\n1. payments / crash (confidence 0.93): Payments service process is not running and health check reports degraded; no recent log entries; metrics show process_running false and ConnectError; downstream API and Orders services return 5xx due to unreachable Payments.\n\nInvestigator finding",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"service\":\"payments\",\"error\":\"not responding (ConnectError)\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "health_check({'service': 'payments'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"service\":\"payments\",\"status\":\"not_responding\",\"error\":\"ConnectError\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "restart_service({'service': 'payments', 'reason': 'Payments service is not responding and metrics show process not running, causing downstream 5xx errors.'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"restart_service\",\"service\":\"payments\",\"new_pid\":18012,\"health\":{\"service\":\"payments\",\"status\":\"ok\",\"uptime_s\":1.6,\"checks\":{\"db\":\"ok\"}},\"healthy\":true,\"note\":\"service restarted\",\"health_now\":\"{\\\"service\\\":\\\"payments\\\",\\\"status\\\":\\\"ok\\\",\\\"uptime_s\\\":2.1,\\\"checks\\\":{\\\"db\\\":\\\"ok\\\"}}\"}",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "read_deploy_log({'limit': 10, 'service': 'all'})",
+    "read_config({'service': 'payments'})",
+    "summarize_logs({'min_level': 'warning', 'service': 'all', 'since_minutes': 15})",
+    "trace_request({'request_id': '78e8f5ee'})",
+    "search_logs({'query': 'connection refused', 'service': 'payments', 'since_minutes': 15})",
+    "tail_logs({'lines': 40, 'service': 'payments', 'source': 'process'})",
+    "list_services({})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'api', 'window_s': 20})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "health_check({'service': 'payments'})",
+    "restart_service({'service': 'payments', 'reason': 'Payments service is not responding and metrics show process not running, causing downstream 5xx errors.'})"
+  ]
+}

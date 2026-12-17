@@ -1,0 +1,13 @@
+{
+  "label": "baseline_heldout",
+  "agent": "baseline",
+  "started": "2026-12-13T03:23:51",
+  "model": "openai/gpt-oss-120b",
+  "reasoning_effort": "low",
+  "max_tool_calls": 15,
+  "rps": 3,
+  "tpm": 0,
+  "dry_run": null,
+  "system_prompt_sha1": "361f221b",
+  "scenarios_sha1": "b045d080"
+}

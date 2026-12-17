@@ -1,0 +1,174 @@
+{
+  "scenario": "S07",
+  "name": "orders_pool_shrunk",
+  "difficulty": "hard",
+  "status": "ok",
+  "reason": null,
+  "seconds": 60,
+  "score": {
+    "success": true,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": true,
+    "service_recall": 1.0,
+    "outcome_ok": true,
+    "recovered": true,
+    "faults_cleared": true,
+    "escalated": false,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "rollback_change:orders",
+      "restart_service:orders"
+    ],
+    "tool_calls": 8,
+    "tokens_in": 23859,
+    "tokens_out": 510
+  },
+  "tokens": 24369,
+  "llm_retries": 4,
+  "throttle_wait_s": 34,
+  "truth": "orders:bad_config",
+  "got": "orders:bad_config",
+  "report": {
+    "root_causes": [
+      {
+        "service": "orders",
+        "category": "bad_config",
+        "evidence": "Logs showed repeated \u201ctimed out waiting for a database connection (pool_size=1, available=0, waiting\u2026)\u201d errors; metrics showed high 5xx rates and DB pool exhaustion; deploy log confirmed the pool reduction 13 minutes ago."
+      }
+    ],
+    "summary": "A recent configuration change reduced the orders service DB pool size, causing connection timeouts, high latency, and 5xx errors in both orders and downstream API. Rolling back the config and restarting orders restored health.",
+    "actions_taken": [
+      "Rolled back the config change for orders restoring original DB pool size",
+      "Restarted the orders service"
+    ],
+    "resolved": true,
+    "escalate_to_human": false,
+    "escalation_reason": null
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_b6a189 (incident_opened) at 2026-12-12T21:58:39+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 53% of requests failed with 5xx in the last 20s (49 requests)\n- [warning] api: p95 latency 6536 ms over the last 20s\n- [critical] orders: 72% of requests failed with 5xx in the last 20s (29 requests)\n- [warning] orders: p95 latency 7336 ms over the last 20s",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":48.1,\"checks\":{\"orders\":\"unreachable\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"unhealthy\",\"uptime_s\":20.6,\"checks\":{\"db\":\"error: PoolTimeout\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":55.7,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":52.7,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":0.8}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":61,\"rps\":3.05,\"errors_5xx_in_window\":48,\"error_rate\":0.787,\"latency_ms\":{\"avg\":4240.0,\"p50\":3018.1,\"p95\":7250.8,\"max\":7615.8},\"status_codes\":{\"503\":48,\"200\":13},\"inflight\":13,\"uptime_s\":23.5,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":51.6,\"cpu_percent\":1.2,\"threads\":32,\"db_pool\":{\"pool_size\":1,\"pool_max\":1,\"pool_available\":0,\"requests_waiting\":11,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":62,\"rps\":3.1,\"errors_5xx_in_window\":58,\"error_rate\":0.935,\"latency_ms\":{\"avg\":3624.3,\"p50\":3020.7,\"p95\":5017.1,\"max\":5069.6},\"status_codes\":{\"504\":18,\"503\":40,\"200\":4},\"inflight\":7,\"uptime_s\":55.0,\"service\":\"api\",\"window_s\":20,\"memory_mb\":50.8,\"cpu_percent\":0.0,\"threads\":28}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summary_logs({'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "56 warning+ lines, last 10 min, services=orders\n[ERROR] orders x6 (21:58:28-21:58:48) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=1, available=0, waiting=9)\" latency p50=4.0s max=6.8s e.g. rid=3b61fc59\n[ERROR] orders x5 (21:58:29-21:58:48) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=1, available=0, waiting=10)\" latency p50=3.0s max=5.0s e.g. rid=148e3b68\n[ERROR] orders x5 (21:58:32-21:58:49) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=1, available=0, waiting=7)\" latency p50=3.0s max=6.3s e.g. rid=eaa78e1c\n[ERROR] orders x5 (21:58:35-21:58:46) POST /orders -> 503 err=\"timed out waiting ",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_config({'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"orders\":{\"payments_url\":\"http://127.0.0.1:8002\",\"payments_timeout_s\":3.0,\"db_pool_max\":1,\"db_pool_timeout_s\":3.0}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=21:59:03Z\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n 13m ago config_change  orders    by engineer: orders: reduce db pool 5 -> 1 (cost saving), restarted [orders.db_pool_max: 5 -> 1]\n  1m ago service_stopped orders    by engineer: orders stopped (pid 19820)\n  1m ago service_started orders    by engineer: orders started (pid 17852)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "rollback_change({'reason': 'db pool max reduced to 1 causing connection timeouts', 'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"rollback\",\"service\":\"orders\",\"rolled_back\":1,\"restart_required\":[\"orders\"],\"note\":\"settings restored; restart ['orders'] for them to take effect\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "restart_service({'reason': 'Rollback db pool max to previous value to fix connection timeouts', 'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"restart_service\",\"service\":\"orders\",\"new_pid\":8472,\"health\":{\"service\":\"orders\",\"status\":\"ok\",\"uptime_s\":1.8,\"checks\":{\"db\":\"ok\",\"payments\":\"ok\"}},\"healthy\":true,\"note\":\"service restarted\",\"health_now\":\"{\\\"service\\\":\\\"orders\\\",\\\"status\\\":\\\"ok\\\",\\\"uptime_s\\\":3.0,\\\"checks\\\":{\\\"db\\\":\\\"ok\\\",\\\"payments\\\":\\\"ok\\\"}}\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Root cause: a recent config change reduced the orders service DB pool size from 5 to 1, causing pool timeouts and 5xx errors across orders and downstream API.  \n\nEvidence: logs showed repeated \u201ctimed out waiting for a database connection (pool_size=1, available=0, waiting\u2026)\u201d errors; metrics showed high 5xx rates and DB pool exhaustion; deploy log confirmed the pool reduction 13\u202fminutes ago.  \n\nAction taken: rolled back the config change for orders (restoring the original DB pool size) and restarted the orders service.  \n\nCurrent status: orders health is now **ok** with DB checks passing; API should recover as its downstream orders is healthy.  ",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "list_services({})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'api', 'window_s': 20})",
+    "summary_logs({'service': 'orders', 'since_minutes': 10})",
+    "read_config({'service': 'orders'})",
+    "read_deploy_log({'service': 'orders'})",
+    "rollback_change({'reason': 'db pool max reduced to 1 causing connection timeouts', 'service': 'orders'})",
+    "restart_service({'reason': 'Rollback db pool max to previous value to fix connection timeouts', 'service': 'orders'})"
+  ]
+}

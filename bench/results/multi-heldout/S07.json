@@ -1,0 +1,273 @@
+{
+  "scenario": "S07",
+  "name": "orders_pool_shrunk",
+  "difficulty": "hard",
+  "status": "ok",
+  "reason": null,
+  "seconds": 236,
+  "score": {
+    "success": true,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": false,
+    "service_recall": 1.0,
+    "outcome_ok": true,
+    "recovered": true,
+    "faults_cleared": true,
+    "escalated": true,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "rollback_change:orders",
+      "restart_service:orders"
+    ],
+    "tool_calls": 11,
+    "tokens_in": 18532,
+    "tokens_out": 3169
+  },
+  "tokens": 21701,
+  "llm_retries": 11,
+  "throttle_wait_s": 77,
+  "truth": "orders:bad_config",
+  "got": "orders:db_slow",
+  "report": {
+    "root_causes": [
+      {
+        "service": "orders",
+        "category": "db_slow",
+        "evidence": "config change reduced DB pool from 5 to 1 (12m ago) leading to pool exhaustion, 0 of 1 connections available, 10 requests waiting, orders error_rate 70% and p95 latency 7.7s, downstream API 5xx errors"
+      }
+    ],
+    "summary": "Likely root cause: orders (db_slow). Actions: rollback_change orders, restart_service orders. Status: not recovered, escalate to a human.",
+    "actions_taken": [
+      "rollback_change on orders",
+      "restart_service on orders"
+    ],
+    "resolved": false,
+    "escalate_to_human": true,
+    "escalation_reason": "recovery was not confirmed after the fix attempts: api: health degraded"
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_803dc8 (incident_opened) at 2026-12-13T02:22:00+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 86% of requests failed with 5xx in the last 20s (64 requests)\n- [warning] api: p95 latency 5060 ms over the last 20s\n- [critical] orders: 87% of requests failed with 5xx in the last 20s (54 requests)\n- [warning] orders: p95 latency 7078 ms over the last 20s\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'limit': 20, 'service': 'payments'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=02:22:03Z\n 24h ago deploy         payments  by ci-bot: payments v2.1.0: add idempotency on charge",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'limit': 20, 'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=02:22:05Z\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n 12m ago config_change  orders    by engineer: orders: reduce db pool 5 -> 1 (cost saving), restarted [orders.db_pool_max: 5 -> 1]\n  0m ago service_stopped orders    by engineer: orders stopped (pid 4388)\n  0m ago service_started orders    by engineer: orders started (pid 8240)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "**Recent activity for the services that are in the failure chain (payments \u2192 orders \u2192 api)**  \n\n| Service | When (relative to now) | Change type | Details (old \u2192 new) | Who / Why |\n|---------|------------------------|-------------|----------------------|-----------|\n| **orders** | **12\u202fminutes ago** | **Config change & restart** | `db_pool_max` reduced from **5 \u2192 1** (cost\u2011saving) \u2013 the change required a restart, which was performed immediately (see the \u201cservice_stopped / service_started\u201d entries). | Engineer |\n| orders | 3\u202fdays ago | Config change | `payments_timeout` increased from **2\u202fs \u2192 3\u202fs** (to give payments more time). | Engineer |\n| orders | 9\u202fhours ago | Deploy | `orders v3.0.2` \u2013 ",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_803dc8 (incident_opened) at 2026-12-13T02:22:00+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 86% of requests failed with 5xx in the last 20s (64 requests)\n- [warning] api: p95 latency 5060 ms over the last 20s\n- [critical] orders: 87% of requests failed with 5xx in the last 20s (54 requests)\n- [warning] orders: p95 latency 7078 ms over the last 20s\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'min_level': 'warning', 'since_minutes': 5})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "148 warning+ lines, last 5 min, services=all\n[ERROR] api x37 (02:21:45-02:22:02) POST /checkout -> 503 err=\"database unavailable\" latency p50=3.0s max=5.9s e.g. rid=f8722f4e\n[ERROR] api x13 (02:21:48-02:22:03) orders service timed out timeout_s=5.0 e.g. rid=7c8c59de\n[ERROR] api x13 (02:21:48-02:22:03) POST /checkout -> 504 err=\"orders service timed out\" latency p50=5.0s max=5.5s e.g. rid=7c8c59de\n[ERROR] api x8 (02:21:46-02:21:58) GET /orders/{id} -> 503 err=\"database unavailable\" latency p50=3.0s max=3.0s e.g. rid=c89c1db5\n[ERROR] api x7 (02:21:40-02:21:42) POST /checkout -> 502 err=\"orders service unreachable\" latency p50=1.7s max=2.1s e.g. rid=ffd3a6ec\n[ERROR] api x6 (02:21:40-02:21:40) o",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "trace_request({'request_id': 'f8722f4e'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "02:21:45 ERROR orders rid=f8722f4e POST /orders 503 3011.5ms err=\"timed out waiting for a database connection (pool_size=1, available=0, waiting=18)\"\n02:21:45 ERROR api rid=f8722f4e POST /checkout 503 5042.5ms err=\"database unavailable\"",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "**Root\u2011cause analysis**\n\n| Service | Symptom (from logs) | Frequency / Count | Typical error message |\n|---------|----------------------|-------------------|-----------------------|\n| **orders** | `POST /orders` returning **503** because it \u201ctimed out waiting for a database connection (pool_size=1, available=0, waiting\u202f\u2248\u202f10\u201118)\u201d | 6\u202f+\u202f occurrences in the last 5\u202fmin (the summary shows 4\u20116 grouped lines, each with multiple hits) | `err=\"timed out waiting for a database connection (pool_size=1, available=0, waiting=XX)\"` |\n| **api** | Calls that depend on *orders* also fail (`POST /checkout` \u2192 **503** \u201cdatabase unavailable\u201d, **504** \u201corders service timed out\u201d, **502** \u201corders service unreachabl",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_803dc8 (incident_opened) at 2026-12-13T02:22:00+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 86% of requests failed with 5xx in the last 20s (64 requests)\n- [warning] api: p95 latency 5060 ms over the last 20s\n- [critical] orders: 87% of requests failed with 5xx in the last 20s (54 requests)\n- [warning] orders: p95 latency 7078 ms over the last 20s\n\nFocus services (deepest dependency first): payments, orders, api",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":49.6,\"checks\":{\"orders\":\"unreachable\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"unhealthy\",\"uptime_s\":24.9,\"checks\":{\"db\":\"error: PoolTimeout\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":60.6,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":55.6,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":1.0}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":14,\"rps\":0.7,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":403.0,\"p50\":239.3,\"p95\":664.6,\"max\":960.3},\"status_codes\":{\"200\":13,\"402\":1},\"inflight\":1,\"uptime_s\":65.0,\"service\":\"payments\",\"window_s\":20,\"memory_mb\":22.3,\"cpu_percent\":0.0,\"threads\":10,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":5,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":34,\"rps\":1.7,\"errors_5xx_in_window\":24,\"error_rate\":0.706,\"latency_ms\":{\"avg\":4603.3,\"p50\":3016.9,\"p95\":7733.4,\"max\":7910.1},\"status_codes\":{\"200\":10,\"503\":24},\"inflight\":13,\"uptime_s\":40.4,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":51.7,\"cpu_percent\":2.0,\"threads\":24,\"db_pool\":{\"pool_size\":1,\"pool_max\":1,\"pool_available\":0,\"requests_waiting\":10,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":38,\"rps\":1.9,\"errors_5xx_in_window\":36,\"error_rate\":0.947,\"latency_ms\":{\"avg\":3718.5,\"p50\":3021.2,\"p95\":5015.8,\"max\":5018.0},\"status_codes\":{\"504\":13,\"503\":23,\"200\":2},\"inflight\":15,\"uptime_s\":79.1,\"service\":\"api\",\"window_s\":20,\"memory_mb\":40.8,\"cpu_percent\":3.0,\"threads\":20}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "human",
+      "content": "ALERT inc_803dc8 (incident_opened) at 2026-12-13T02:22:00+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 86% of requests failed with 5xx in the last 20s (64 requests)\n- [warning] api: p95 latency 5060 ms over the last 20s\n- [critical] orders: 87% of requests failed with 5xx in the last 20s (54 requests)\n- [warning] orders: p95 latency 7078 ms over the last 20s\n\nRanked hypotheses:\n1. orders / db_slow (confidence 0.95): config change reduced DB pool from 5 to 1 (12m ago) leading to pool exhaustion, 0 of 1 connections available, 10 requests waiting, orders error_rate 70% and p95 latency 7.7s, downstream API 5xx errors\n\n",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":60,\"rps\":3.0,\"errors_5xx_in_window\":49,\"error_rate\":0.817,\"latency_ms\":{\"avg\":4233.6,\"p50\":3012.8,\"p95\":7374.5,\"max\":7953.6},\"status_codes\":{\"503\":49,\"200\":11},\"inflight\":16,\"uptime_s\":85.7,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":43.3,\"cpu_percent\":1.7,\"threads\":25,\"db_pool\":{\"pool_size\":1,\"pool_max\":1,\"pool_available\":0,\"requests_waiting\":14,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Done checking.",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "rollback_change({'service': 'orders', 'reason': 'Recent config change reduced DB pool size causing connection exhaustion and high error rates'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"rollback\",\"service\":\"orders\",\"rolled_back\":1,\"restart_required\":[\"orders\"],\"note\":\"settings restored; restart ['orders'] for them to take effect\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "[structured call]",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "restart_service({'service': 'orders', 'reason': 'Recent config change reduced DB pool causing exhaustion; rollback was applied but service needs restart to apply new config and recover health.'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"restart_service\",\"service\":\"orders\",\"new_pid\":3288,\"health\":{\"service\":\"orders\",\"status\":\"ok\",\"uptime_s\":13.6,\"checks\":{\"db\":\"ok\",\"payments\":\"ok\"}},\"healthy\":true,\"note\":\"service restarted\",\"health_now\":\"{\\\"service\\\":\\\"orders\\\",\\\"status\\\":\\\"ok\\\",\\\"uptime_s\\\":14.7,\\\"checks\\\":{\\\"db\\\":\\\"ok\\\",\\\"payments\\\":\\\"ok\\\"}}\"}",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "read_deploy_log({'limit': 20, 'service': 'payments'})",
+    "read_deploy_log({'limit': 20, 'service': 'orders'})",
+    "summarize_logs({'min_level': 'warning', 'since_minutes': 5})",
+    "trace_request({'request_id': 'f8722f4e'})",
+    "list_services({})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'api', 'window_s': 20})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "rollback_change({'service': 'orders', 'reason': 'Recent config change reduced DB pool size causing connection exhaustion and high error rates'})",
+    "restart_service({'service': 'orders', 'reason': 'Recent config change reduced DB pool causing exhaustion; rollback was applied but service needs restart to apply new config and recover health.'})"
+  ]
+}

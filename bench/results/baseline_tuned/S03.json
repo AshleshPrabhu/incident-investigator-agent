@@ -1,0 +1,179 @@
+{
+  "scenario": "S03",
+  "name": "orders_memory_leak",
+  "difficulty": "medium",
+  "status": "ok",
+  "reason": null,
+  "seconds": 92,
+  "score": {
+    "success": false,
+    "root_cause_service_ok": false,
+    "root_cause_exact_ok": false,
+    "service_recall": 0.0,
+    "outcome_ok": false,
+    "recovered": true,
+    "faults_cleared": false,
+    "escalated": false,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [],
+    "tool_calls": 9,
+    "tokens_in": 24092,
+    "tokens_out": 778
+  },
+  "tokens": 24870,
+  "llm_retries": 4,
+  "throttle_wait_s": 66,
+  "truth": "orders:memory_leak",
+  "got": "-",
+  "report": {
+    "root_causes": [],
+    "summary": "The alert was a memory usage warning for the orders service (~350\u202fMB). Metrics show the service is healthy, no crashes, latency or error spikes. Logs contain only expected payment\u2011declined messages. No recent deploy or config change caused the warning. No remediation required.",
+    "actions_taken": [
+      "Checked service health and metrics",
+      "Reviewed recent logs",
+      "Examined recent deploy and config changes"
+    ],
+    "resolved": true,
+    "escalate_to_human": false,
+    "escalation_reason": null
+  },
+  "final_state": {
+    "api": "ok",
+    "orders": "ok",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_61c8cb (incident_opened) at 2026-12-12T22:53:53+00:00\n- [warning] orders: process memory 348 MB",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":90.5,\"checks\":{\"orders\":\"ok\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":94.2,\"checks\":{\"db\":\"ok\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":96.6,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":94.1,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":0.3}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":61,\"rps\":3.05,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":627.5,\"p50\":650.6,\"p95\":855.8,\"max\":1187.1},\"status_codes\":{\"200\":57,\"402\":4},\"inflight\":3,\"uptime_s\":98.6,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":460.5,\"cpu_percent\":2.0,\"threads\":14,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":3,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'api', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":63,\"rps\":3.15,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":646.7,\"p50\":658.7,\"p95\":859.3,\"max\":1191.2},\"status_codes\":{\"200\":58,\"402\":5},\"inflight\":4,\"uptime_s\":97.8,\"service\":\"api\",\"window_s\":20,\"memory_mb\":23.3,\"cpu_percent\":3.4,\"threads\":10}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'payments', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":62,\"rps\":3.1,\"errors_5xx_in_window\":0,\"error_rate\":0.0,\"latency_ms\":{\"avg\":225.4,\"p50\":214.9,\"p95\":262.1,\"max\":599.9},\"status_codes\":{\"200\":57,\"402\":5},\"inflight\":5,\"uptime_s\":104.7,\"service\":\"payments\",\"window_s\":20,\"memory_mb\":15.8,\"cpu_percent\":2.2,\"threads\":13,\"db_pool\":{\"pool_size\":5,\"pool_max\":5,\"pool_available\":0,\"requests_waiting\":0,\"connections_errors\":null}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'min_level': 'warning', 'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "20 warning+ lines, last 10 min, services=orders\n[WARNI] orders x10 (22:52:45-22:54:02) payment declined e.g. rid=7a730b89\n[WARNI] orders x10 (22:52:45-22:54:02) POST /orders -> 402 err=\"payment declined\" latency p50=657ms max=1.8s e.g. rid=7a730b89",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "search_logs({'query': 'declined', 'service': 'payments', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "20 matches (showing latest 20):\n22:52:45 WARNI payments rid=7a730b89 charge declined order_id=ord_df44016ba0\n22:52:45 WARNI payments rid=7a730b89 POST /charge 402 214.3ms err=\"card_declined\"\n22:52:57 WARNI payments rid=0cc26ff1 charge declined order_id=ord_ec68b794b5\n22:52:57 WARNI payments rid=0cc26ff1 POST /charge 402 209.8ms err=\"card_declined\"\n22:53:10 WARNI payments rid=d03a500e charge declined order_id=ord_8f7d774244\n22:53:10 WARNI payments rid=d03a500e POST /charge 402 211.9ms err=\"card_declined\"\n22:53:35 WARNI payments rid=90921513 charge declined order_id=ord_ddff276143\n22:53:35 WARNI payments rid=90921513 POST /charge 402 1001.8ms err=\"card_declined\"\n22:53:38 WARNI payments rid=a9b",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({'limit': 5})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=22:54:23Z\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  2d ago deploy         api       by ci-bot: api v1.4.1: add request-id header\n 24h ago deploy         payments  by ci-bot: payments v2.1.0: add idempotency on charge\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n 32m ago deploy         payments  by ci-bot: payments v2.1.1: log format change",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "search_logs({'query': 'memory', 'service': 'orders', 'since_minutes': 30})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "No matches for 'memory'.",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "tail_logs({'lines': 50, 'min_level': 'info', 'service': 'orders', 'source': 'process'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "INFO:     Started server process [10920]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://127.0.0.1:8001 (Press CTRL+C to quit)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Root cause: The alert was triggered by a warning about the **orders** service\u2019s memory usage (\u2248\u202f350\u202fMB). Current metrics show the orders process is healthy (memory\u202f\u2248\u202f460\u202fMB, CPU low, no 5xx errors) and all services are running without crashes. The warning\u2011level logs are simply \u201cpayment declined\u201d messages from the payments service, which are expected business\u2011logic responses and not failures.\n\nWhat I did:\n1. Listed services \u2013 all running and healthy.  \n2. Collected recent metrics \u2013 no error spikes, normal latency, healthy DB pools (payments pool is full but not waiting).  \n3. Summarized and searched logs \u2013 the only warnings are payment\u2011declined events, not system errors.  \n4. Checked recent d",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "list_services({})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "get_metrics({'service': 'api', 'window_s': 20})",
+    "get_metrics({'service': 'payments', 'window_s': 20})",
+    "summarize_logs({'min_level': 'warning', 'service': 'orders', 'since_minutes': 10})",
+    "search_logs({'query': 'declined', 'service': 'payments', 'since_minutes': 10})",
+    "read_deploy_log({'limit': 5})",
+    "search_logs({'query': 'memory', 'service': 'orders', 'since_minutes': 30})",
+    "tail_logs({'lines': 50, 'min_level': 'info', 'service': 'orders', 'source': 'process'})"
+  ]
+}

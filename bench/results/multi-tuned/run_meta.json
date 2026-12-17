@@ -1,0 +1,13 @@
+{
+  "label": "multi-tuned",
+  "agent": "multi",
+  "started": "2026-12-13T05:06:44",
+  "model": "openai/gpt-oss-120b",
+  "reasoning_effort": "low",
+  "max_tool_calls": 11,
+  "rps": 3,
+  "tpm": 0,
+  "dry_run": null,
+  "system_prompt_sha1": "a3b104c5",
+  "scenarios_sha1": "b045d080"
+}

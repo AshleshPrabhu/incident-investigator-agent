@@ -4,5 +4,4 @@ __pycache__/
 logs/
 runtime/
 *.pyc
-results
 node_modules/

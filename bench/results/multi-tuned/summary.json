@@ -1,0 +1,13 @@
+{
+  "scenarios_total": 5,
+  "scenarios_counted": 5,
+  "excluded": {},
+  "success_%": 100,
+  "root_cause_service_%": 100,
+  "root_cause_exact_%": 60,
+  "outcome_%": 100,
+  "avg_wrong_actions": 0.4,
+  "avg_tool_calls": 11.6,
+  "avg_tokens": 19980,
+  "avg_seconds": 146
+}

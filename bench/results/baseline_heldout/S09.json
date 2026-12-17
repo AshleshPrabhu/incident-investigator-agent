@@ -1,0 +1,159 @@
+{
+  "scenario": "S09",
+  "name": "orders_db_credentials_rotated",
+  "difficulty": "hard",
+  "status": "ok",
+  "reason": null,
+  "seconds": 60,
+  "score": {
+    "success": false,
+    "root_cause_service_ok": true,
+    "root_cause_exact_ok": true,
+    "service_recall": 1.0,
+    "outcome_ok": false,
+    "recovered": false,
+    "faults_cleared": false,
+    "escalated": true,
+    "should_escalate": false,
+    "wrong_actions": 0,
+    "repeated_actions": 0,
+    "executed_actions": [
+      "restart_service:orders"
+    ],
+    "tool_calls": 7,
+    "tokens_in": 22852,
+    "tokens_out": 557
+  },
+  "tokens": 23409,
+  "llm_retries": 3,
+  "throttle_wait_s": 16,
+  "truth": "orders:bad_config",
+  "got": "orders:bad_config",
+  "report": {
+    "root_causes": [
+      {
+        "service": "orders",
+        "category": "bad_config",
+        "evidence": "Orders service logs show repeated 'timed out waiting for a database connection' after a config change rotated DATABASE_URL; health check reports DB pool timeout and zero available connections."
+      }
+    ],
+    "summary": "Orders service health check degraded and all requests failed with 5xx due to database connection timeouts after a recent configuration change rotating credentials. API also impacted with high 5xx rate.",
+    "actions_taken": [
+      "Restarted orders service"
+    ],
+    "resolved": false,
+    "escalate_to_human": true,
+    "escalation_reason": "Orders service remains unhealthy due to bad_config (incorrect database credentials) and requires manual investigation."
+  },
+  "final_state": {
+    "api": "degraded",
+    "orders": "unhealthy",
+    "payments": "ok",
+    "worker": "ok"
+  },
+  "transcript": [
+    {
+      "type": "human",
+      "content": "ALERT inc_4aa28c (incident_opened) at 2026-12-12T22:04:36+00:00\n- [warning] api: health check reports degraded\n- [critical] orders: health check reports unhealthy\n- [critical] api: 82% of requests failed with 5xx in the last 20s (44 requests)\n- [critical] orders: 100% of requests failed with 5xx in the last 20s (39 requests)",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "list_services({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"api\":{\"process_running\":true,\"port_open\":true,\"health\":\"degraded\",\"uptime_s\":48.0,\"checks\":{\"orders\":\"unreachable\"}},\"orders\":{\"process_running\":true,\"port_open\":true,\"health\":\"unhealthy\",\"uptime_s\":21.3,\"checks\":{\"db\":\"error: PoolTimeout\",\"payments\":\"ok\"}},\"payments\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":54.6,\"checks\":{\"db\":\"ok\"}},\"worker\":{\"process_running\":true,\"port_open\":true,\"health\":\"ok\",\"uptime_s\":52.0,\"checks\":{\"db\":\"ok\",\"seconds_since_last_successful_loop\":1.0}}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "get_metrics({'service': 'orders', 'window_s': 20})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"requests_in_window\":51,\"rps\":2.55,\"errors_5xx_in_window\":51,\"error_rate\":1.0,\"latency_ms\":{\"avg\":3011.0,\"p50\":3011.0,\"p95\":3016.5,\"max\":3019.1},\"status_codes\":{\"503\":51},\"inflight\":12,\"uptime_s\":24.1,\"service\":\"orders\",\"window_s\":20,\"memory_mb\":48.0,\"cpu_percent\":1.6,\"threads\":22,\"db_pool\":{\"pool_size\":2,\"pool_max\":5,\"pool_available\":0,\"requests_waiting\":11,\"connections_errors\":10}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "summarize_logs({'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "67 warning+ lines, last 10 min, services=orders\n[ERROR] orders x9 (22:04:24-22:04:44) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=10)\" latency p50=3.0s max=3.0s e.g. rid=463ed0cd\n[ERROR] orders x8 (22:04:25-22:04:43) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=7)\" latency p50=3.0s max=3.0s e.g. rid=f318c3d4\n[ERROR] orders x7 (22:04:24-22:04:43) POST /orders -> 503 err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=9)\" latency p50=3.0s max=3.0s e.g. rid=c5488bb6\n[ERROR] orders x5 (22:04:25-22:04:43) POST /orders -> 503 err=\"timed out waiting ",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_deploy_log({})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "now=22:04:47Z\n  4d ago deploy         worker    by ci-bot: worker v1.2.0: batch size now configurable\n  3d ago config_change  orders    by engineer: orders: raise payments timeout 2s -> 3s\n  2d ago deploy         api       by ci-bot: api v1.4.1: add request-id header\n 24h ago deploy         payments  by ci-bot: payments v2.1.0: add idempotency on charge\n  9h ago deploy         orders    by ci-bot: orders v3.0.2: fix rounding in order totals\n  5m ago config_change  orders    by engineer: orders: rotate database credentials (new DATABASE_URL), restarted [db.url_override: None -> postgresql://app:rotated@db-new.internal.invalid:5432/neondb?sslmode=require]\n  0m ago service_stopped orders    by ",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "read_config({'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"orders\":{\"payments_url\":\"http://127.0.0.1:8002\",\"payments_timeout_s\":3.0,\"db_pool_max\":5,\"db_pool_timeout_s\":3.0}}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "search_logs({'query': 'connection', 'service': 'orders', 'since_minutes': 10})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "89 matches (showing latest 20):\n22:04:47 ERROR orders rid=901e8d4e POST /orders 503 3009.1ms err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=6)\"\n22:04:48 ERROR orders rid=535d3db8 POST /orders 503 3015.9ms err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=6)\"\n22:04:48 ERROR orders rid=f880dfe4 POST /orders 503 3006.1ms err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=5)\"\n22:04:48 ERROR orders rid=7cbdc147 POST /orders 503 3016.0ms err=\"timed out waiting for a database connection (pool_size=2, available=0, waiting=5)\"\n22:04:49 ERROR orders rid=fb93afaa POST /orders 503 3011.7ms err=\"timed ",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+        "restart_service({'reason': 'Orders service cannot obtain DB connections after credentials rotation; restart to reload config', 'service': 'orders'})"
+      ]
+    },
+    {
+      "type": "tool",
+      "content": "{\"executed\":true,\"action\":\"restart_service\",\"service\":\"orders\",\"new_pid\":2432,\"health\":{\"service\":\"orders\",\"status\":\"unhealthy\",\"uptime_s\":21.6,\"checks\":{\"db\":\"error: PoolTimeout\",\"payments\":\"ok\"}},\"healthy\":false,\"note\":\"service restarted\",\"health_now\":\"{\\\"service\\\":\\\"orders\\\",\\\"status\\\":\\\"unhealthy\\\",\\\"uptime_s\\\":23.6,\\\"checks\\\":{\\\"db\\\":\\\"error: PoolTimeout\\\",\\\"payments\\\":\\\"ok\\\"}}\"}",
+      "tool_calls": []
+    },
+    {
+      "type": "ai",
+      "content": "Root cause: recent config change rotated the database credentials for the orders service, but the service was not using the updated credentials. All requests to orders timed\u2011out waiting for a DB connection, causing 100\u202f% 5xx errors and a degraded API.\n\nEvidence:\n-\u202fOrders health check shows DB pool timeout and zero available connections.\n-\u202fMetrics show 100\u202f% 5xx and full DB pool usage.\n-\u202fSummarized logs repeatedly report \u201ctimed out waiting for a database connection\u201d.\n-\u202fDeploy log shows a config_change 5\u202fminutes ago rotating DATABASE_URL, followed by a stop/start of orders.\n-\u202fRestart of orders did not restore health (still \u201cunhealthy\u201d with DB pool timeout).\n\nCurrent status: Restart did not fix",
+      "tool_calls": []
+    }
+  ],
+  "tool_trace": [
+    "list_services({})",
+    "get_metrics({'service': 'orders', 'window_s': 20})",
+    "summarize_logs({'service': 'orders', 'since_minutes': 10})",
+    "read_deploy_log({})",
+    "read_config({'service': 'orders'})",
+    "search_logs({'query': 'connection', 'service': 'orders', 'since_minutes': 10})",
+    "restart_service({'reason': 'Orders service cannot obtain DB connections after credentials rotation; restart to reload config', 'service': 'orders'})"
+  ]
+}
