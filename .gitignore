@@ -5,3 +5,4 @@ logs/
 runtime/
 *.pyc
 results
+node_modules/

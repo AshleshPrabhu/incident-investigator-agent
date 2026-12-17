@@ -146,3 +146,35 @@ def clear() -> None:
 
 if __name__ == "__main__":
     print("use: python -m chaos.cli", file=sys.stderr)
+
+
+CUSTOM_FAULT_TYPES = set(KNOBS) | {"crash", "config_change", "deploy_event"}
+
+
+def inject_custom(scenario: dict, reset: bool = True) -> dict:
+    """Apply a validated, ground-truth-free scenario in the sandbox."""
+    if reset:
+        reset_all()
+    faults = scenario.get("faults") or []
+    if not faults or len(faults) > 4:
+        raise ValueError("custom scenarios must contain between 1 and 4 faults")
+
+    records = []
+    for fault in faults:
+        service = fault.get("service") or fault.get("section")
+        if service not in ORDER:
+            raise ValueError(f"unknown service {service!r}")
+        if fault.get("type") not in CUSTOM_FAULT_TYPES:
+            raise ValueError(f"unsupported custom fault type {fault.get('type')!r}")
+        undo = apply_fault(fault)
+        records.append({
+            "scenario": scenario.get("id", "custom"),
+            "role": "root_cause",
+            "type": fault["type"],
+            "service": service,
+            "clears_on": fault.get("clears_on", "never"),
+            "params": fault,
+            "undo": undo,
+        })
+    save_active(records)
+    return {"id": scenario.get("id", "custom"), "name": scenario.get("name", "custom"), "faults": faults}

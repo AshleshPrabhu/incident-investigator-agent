@@ -320,7 +320,8 @@ def make_investigator_node(role: str):
         system = f"{TOPOLOGY}\n\n{ROLE_PROMPTS[role]}\nYou may make at most {payload['budget']} tool calls."
         out = await subgraphs[role].ainvoke({"messages": [HumanMessage(content=task)], "system": system, "task": task, "budget": payload["budget"], "calls_used": 0, "result": None})
         finding = out.get("result") or {"summary": "(no result)", "evidence": [], "suspects": []}
-        return {"findings": [{"investigator": role, **finding}], "messages": out["messages"]}
+        return {"findings": [{"investigator": role, **finding}], "messages": out["messages"],
+                "tool_trace": _digest(out["messages"]).splitlines()}
     return node
 
 
@@ -348,7 +349,8 @@ async def verifier(state: IncidentState):
     system = f"{TOPOLOGY}\n\n{VERIFIER_SYSTEM}\nYou may make at most {VERIFIER_BUDGET} tool calls."
     out = await subgraphs["verifier"].ainvoke({"messages": [HumanMessage(content=task)], "system": system, "task": task, "budget": VERIFIER_BUDGET, "calls_used": 0, "result": None})
     verdict = out.get("result") or {"confident": False, "reason": "no verdict", "investigate_more": [], "extra_focus": []}
-    return {"verdict": verdict, "verify_rounds": rounds, "messages": out["messages"]}
+    return {"verdict": verdict, "verify_rounds": rounds, "messages": out["messages"],
+            "tool_trace": _digest(out["messages"]).splitlines()}
 
 
 def route_after_verifier(state: IncidentState):

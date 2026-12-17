@@ -1,5 +1,6 @@
 
 import argparse
+import inspect
 import sys
 import uuid
 
@@ -24,7 +25,12 @@ async def run_incident(payload: dict, decide, on_step=None, thread_id: str | Non
                 on_step(chunk)
         if not interrupts:
             break
-        decisions = {i.id: decide(i.value) for i in interrupts}
+        decisions = {}
+        for interrupt_item in interrupts:
+            decision = decide(interrupt_item.value)
+            if inspect.isawaitable(decision):
+                decision = await decision
+            decisions[interrupt_item.id] = decision
         inputs = Command(resume=next(iter(decisions.values())) if len(decisions) == 1 else decisions)
 
     state = await chatbot.aget_state(config)
