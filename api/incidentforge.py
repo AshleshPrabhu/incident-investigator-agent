@@ -19,7 +19,7 @@ from bench.environment import live_system
 from chaos import injector
 from chaos.selftest import RECEIVED, read_events, settle, wait_for
 
-router = APIRouter(prefix="/api/incidentforge", tags=["incidentforge"])
+router = APIRouter(tags=["incidentforge"])
 
 ALLOWED_SERVICES = {"api", "orders", "payments", "worker"}
 ALLOWED_FAILURES = {"crash", "timeout", "memory_leak", "bad_deploy", "db_slow"}
@@ -109,6 +109,11 @@ def _custom_scenario(request: ScenarioRequest) -> dict[str, Any]:
         "id": request.scenario_id or f"CUSTOM-{uuid.uuid4().hex[:8]}",
         "name": f"custom_{request.failure_type}_{request.target_service}",
         "faults": _faults_from_request(request),
+        "metadata": {
+            "deployment": request.deployment,
+            "observation_duration": request.duration,
+            "db_pool_size": request.db_pool_size,
+        },
         "ground_truth": {},
     }
 
@@ -124,6 +129,8 @@ def _preview(request: ScenarioRequest) -> dict[str, Any]:
             "payments_availability": availability if request.target_service == "payments" else 92,
             "orders_error_rate": round(request.error_rate * 100) if request.target_service == "orders" else 18,
             "api_p95_latency_ms": latency if request.target_service in {"api", "orders", "payments"} else 142,
+            "db_pool_max": request.db_pool_size,
+            "observation_duration": request.duration,
         },
         "warning": warning,
         "diff": {
@@ -135,11 +142,16 @@ def _preview(request: ScenarioRequest) -> dict[str, Any]:
                 "before": 142,
                 "after": latency,
             },
+            "scenario.deployment": {
+                "before": "baseline",
+                "after": request.deployment,
+            },
         },
     }
 
 
 async def _wait_for_alert(timeout: float) -> dict[str, Any] | None:
+    # wait_for is synchronous because it polls the runtime JSONL file.
     return await asyncio.to_thread(wait_for, "incident_opened", timeout)
 
 
@@ -178,7 +190,7 @@ async def _run_session(session: RunSession) -> None:
 
         try:
             session.state = await run_incident(payload, decide, on_step=on_step, thread_id=session.run_id)
-        except Exception as exc:
+        except Exception as exc:  # provider and graph errors are shown in the UI, not swallowed
             text = str(exc)
             if "daily limit" in text.lower() or "rate limit" in text.lower() or "ProviderUnavailable" in text:
                 session.status = "provider_limit"
@@ -197,6 +209,7 @@ async def _run_session(session: RunSession) -> None:
         session.emit_nowait("run_stopped", {"reason": "stopped by operator"}, session.step)
         raise
     finally:
+        # Cancellation must not interrupt cleanup of the sandbox processes.
         with contextlib.suppress(Exception):
             await asyncio.shield(asyncio.to_thread(context.__exit__, None, None, None))
         session.queue.put_nowait(None)
@@ -343,6 +356,8 @@ async def control_run(run_id: str, request: ControlRequest) -> dict[str, Any]:
 
 @router.get("/benchmarks")
 async def benchmarks() -> dict[str, Any]:
+    # Keep this endpoint read-only. The UI should consume saved benchmark artifacts,
+    # not start an expensive benchmark run from a browser request.
     root = Path(__file__).resolve().parents[1] / "bench" / "results"
     scenarios: list[dict[str, Any]] = []
     aggregates: dict[str, Any] = {}

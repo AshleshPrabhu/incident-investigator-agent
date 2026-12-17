@@ -13,7 +13,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(incidentforge_router)
+app.include_router(incidentforge_router, prefix="/api/incidentforge")
 
 
 @app.get("/health")
