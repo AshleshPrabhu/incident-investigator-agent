@@ -176,12 +176,14 @@ export default function App() {
             <button className="close-modal" onClick={() => setShowVideo(false)}>
               <X size={18} />
             </button>
-            <div className="video-placeholder">
-              <Play size={42} fill="currentColor" />
-              <span>
-                Your recorded successful investigation demo goes here.
-              </span>
-            </div>
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/7ojCtX-uRz0?rel=0"
+              title="IncidentForge demo video"
+              style={{ width: "100%", aspectRatio: "16 / 9", border: 0 }}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
             <h2>IncidentForge in action</h2>
             <p>
               Scenario injection, streamed agent trace, HITL approval, and
