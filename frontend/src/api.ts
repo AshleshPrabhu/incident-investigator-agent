@@ -90,10 +90,13 @@ export function subscribeToRun(
   runId: string,
   onEvent: (event: IncidentEvent) => void,
   onError?: (error: Event) => void,
+  onOpen?: () => void,
 ) {
   const stream = new EventSource(incidentforgeApi.eventsUrl(runId));
-  stream.onopen = () =>
+  stream.onopen = () => {
     console.info(`[IncidentForge API] SSE connected /runs/${runId}/events`);
+    onOpen?.();
+  };
   stream.onmessage = (message) => {
     try {
       onEvent(JSON.parse(message.data) as IncidentEvent);
