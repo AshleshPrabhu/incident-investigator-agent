@@ -24,6 +24,7 @@ router = APIRouter(tags=["incidentforge"])
 ALLOWED_SERVICES = {"api", "orders", "payments", "worker"}
 ALLOWED_FAILURES = {"crash", "timeout", "memory_leak", "bad_deploy", "db_slow"}
 EVENT_TIMEOUT_SECONDS = 120
+APPROVAL_TIMEOUT_SECONDS = 180
 
 
 class ScenarioRequest(BaseModel):
@@ -53,22 +54,33 @@ class RunSession:
     status: str = "starting"
     step: int = 0
     state: dict[str, Any] = field(default_factory=dict)
-    queue: asyncio.Queue[dict[str, Any] | None] = field(default_factory=asyncio.Queue)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    done: bool = False
+    _waiters: list[asyncio.Event] = field(default_factory=list)
     approval_future: asyncio.Future[str] | None = None
     approval_count: int = 0
     task: asyncio.Task[Any] | None = None
     stop_requested: bool = False
     paused: bool = False
 
+    def _notify(self) -> None:
+        for waiter in self._waiters:
+            waiter.set()
+
     def emit_nowait(self, event_type: str, payload: dict[str, Any] | None = None, step: int | None = None) -> None:
         if step is not None:
             self.step = step
-        self.queue.put_nowait({
+        self.events.append({
             "type": event_type,
             "ts": datetime.now(timezone.utc).isoformat(),
             "step": self.step,
             "payload": payload or {},
         })
+        self._notify()
+
+    def finish(self) -> None:
+        self.done = True
+        self._notify()
 
 
 runs: dict[str, RunSession] = {}
@@ -88,11 +100,11 @@ def _faults_from_request(request: ScenarioRequest) -> list[dict[str, Any]]:
     if kind == "crash":
         faults.append({"type": "crash", "service": service, "clears_on": "restart"})
     elif kind == "timeout":
-        faults.append({"type": "latency", "service": service, "latency_ms": request.latency_ms, "clears_on": "restart"})
+        faults.append({"type": "latency", "service": service, "ms": request.latency_ms, "clears_on": "restart"})
     elif kind == "memory_leak":
-        faults.append({"type": "memory_leak", "service": service, "leak_mb_per_request": 2, "clears_on": "restart"})
+        faults.append({"type": "memory_leak", "service": service, "mb": 2, "clears_on": "restart"})
     elif kind == "db_slow":
-        faults.append({"type": "db_slow", "service": service, "db_slow_ms": request.latency_ms, "clears_on": "never"})
+        faults.append({"type": "db_slow", "service": service, "ms": request.latency_ms, "clears_on": "never"})
     elif kind == "bad_deploy":
         faults.append({"type": "error_rate", "service": service, "rate": request.error_rate, "clears_on": "rollback"})
         faults.append({"type": "deploy_event", "service": service, "summary": f"{service} {request.deployment}: custom sandbox deployment", "actor": "scenario-builder", "minutes_before": 5})
@@ -183,7 +195,10 @@ async def _run_session(session: RunSession) -> None:
             session.approval_future = asyncio.get_running_loop().create_future()
             session.approval_count += 1
             session.emit_nowait("approval_required", {**interrupt_value, "approval_number": session.approval_count}, 9)
-            return await session.approval_future
+            try:
+                return await asyncio.wait_for(session.approval_future, timeout=APPROVAL_TIMEOUT_SECONDS)
+            except TimeoutError as exc:
+                raise TimeoutError(f"approval timed out after {APPROVAL_TIMEOUT_SECONDS}s") from exc
 
         def on_step(chunk: dict[str, Any]) -> None:
             _emit_graph_update(session, chunk)
@@ -212,7 +227,7 @@ async def _run_session(session: RunSession) -> None:
         # Cancellation must not interrupt cleanup of the sandbox processes.
         with contextlib.suppress(Exception):
             await asyncio.shield(asyncio.to_thread(context.__exit__, None, None, None))
-        session.queue.put_nowait(None)
+        session.finish()
 
 
 def _emit_graph_update(session: RunSession, chunk: dict[str, Any]) -> None:
@@ -280,6 +295,8 @@ async def preview_scenario(request: ScenarioRequest) -> dict[str, Any]:
 @router.post("/runs", status_code=202)
 async def create_run(request: ScenarioRequest) -> dict[str, Any]:
     _validate_target(request)
+    if any(existing.task is not None and not existing.task.done() for existing in runs.values()):
+        raise HTTPException(status_code=409, detail="A run is already in progress")
     scenario = _custom_scenario(request)
     run_id = f"run_{uuid.uuid4().hex[:8]}"
     session = RunSession(run_id=run_id, scenario=scenario)
@@ -295,11 +312,24 @@ async def run_events(run_id: str) -> StreamingResponse:
         raise HTTPException(status_code=404, detail="Unknown run")
 
     async def stream():
-        while True:
-            event = await session.queue.get()
-            if event is None:
-                break
-            yield f"data: {json.dumps(event, default=str)}\n\n"
+        index = 0
+        waiter = asyncio.Event()
+        session._waiters.append(waiter)
+        try:
+            while True:
+                while index < len(session.events):
+                    event = session.events[index]
+                    index += 1
+                    yield f"data: {json.dumps(event, default=str)}\n\n"
+                if session.done:
+                    break
+                waiter.clear()
+                if index < len(session.events) or session.done:
+                    continue
+                await waiter.wait()
+        finally:
+            if waiter in session._waiters:
+                session._waiters.remove(waiter)
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "Connection": "keep-alive"})
 

@@ -5,3 +5,4 @@ logs/
 runtime/
 *.pyc
 node_modules/
+dist/
